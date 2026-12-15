@@ -40,6 +40,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private SeekBar volume;
     private AudioFocusRequest focusRequest;
     private boolean callAudioMode = false;
+    private boolean speakerSelected = false;
     private int previousBrightness = -1;
     private PermissionRequest pendingMicRequest;
     private boolean micPermissionDialogOpen = false;
@@ -55,6 +56,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         proximity = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         buildScreen();
         setupWebView();
+        // Start communication audio automatically; no manual activation button needed.
+        activateCallAudio();
     }
 
     private void buildScreen() {
@@ -74,23 +77,19 @@ public class MainActivity extends Activity implements SensorEventListener {
         panel.setBackgroundColor(Color.rgb(245, 247, 250));
 
         status = new TextView(this);
-        status.setText("কল শুরু হলে ‘কল অডিও চালু’ চাপুন");
+        status.setText("কল অডিও স্বয়ংক্রিয়ভাবে চালু");
         status.setTextColor(Color.rgb(40, 50, 60));
         status.setGravity(Gravity.CENTER);
         panel.addView(status, new LinearLayout.LayoutParams(-1, dp(28)));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.CENTER);
-        Button callMode = new Button(this);
-        callMode.setText("কল অডিও চালু");
-        callMode.setOnClickListener(v -> activateCallAudio());
         Button earpiece = new Button(this);
         earpiece.setText("Earpiece");
         earpiece.setOnClickListener(v -> routeAudio(false));
         Button speaker = new Button(this);
         speaker.setText("Speaker");
         speaker.setOnClickListener(v -> routeAudio(true));
-        buttons.addView(callMode, new LinearLayout.LayoutParams(0, dp(48), 1));
         buttons.addView(earpiece, new LinearLayout.LayoutParams(0, dp(48), 1));
         buttons.addView(speaker, new LinearLayout.LayoutParams(0, dp(48), 1));
         panel.addView(buttons);
@@ -212,9 +211,11 @@ public class MainActivity extends Activity implements SensorEventListener {
         callAudioMode = true;
         audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
         requestAudioFocus();
-        status.setText("কল অডিও মোড চালু — এখন Earpiece বা Speaker বাছুন");
-        routeAudio(false);
-        if (proximity != null) sensorManager.registerListener(this, proximity, SensorManager.SENSOR_DELAY_NORMAL);
+        routeAudio(speakerSelected);
+        if (proximity != null) {
+            sensorManager.unregisterListener(this);
+            sensorManager.registerListener(this, proximity, SensorManager.SENSOR_DELAY_NORMAL);
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
@@ -235,6 +236,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private void routeAudio(boolean speaker) {
         if (!callAudioMode) activateCallAudioModeOnly();
         audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+        speakerSelected = speaker;
         boolean routed = false;
         if (Build.VERSION.SDK_INT >= 31) {
             for (android.media.AudioDeviceInfo device : audioManager.getAvailableCommunicationDevices()) {
@@ -255,6 +257,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private void activateCallAudioModeOnly() {
         callAudioMode = true;
+        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
         requestAudioFocus();
         if (proximity != null) sensorManager.registerListener(this, proximity, SensorManager.SENSOR_DELAY_NORMAL);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -277,6 +280,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
     @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {}
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Re-assert communication mode when returning to the app.
+        if (audioManager != null) activateCallAudio();
+    }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
 
