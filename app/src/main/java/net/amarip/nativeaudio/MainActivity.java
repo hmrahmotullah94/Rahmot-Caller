@@ -47,10 +47,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     private View proximityCover;
     private SeekBar volume;
 
+    private Button earpieceButton;
+    private Button speakerButton;
+
     private AudioFocusRequest focusRequest;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
 
-    // FIX: AudioDeviceCallback is a separate android.media class
     private AudioDeviceCallback audioDeviceCallback;
 
     private boolean callAudioMode = false;
@@ -79,12 +81,12 @@ public class MainActivity extends Activity implements SensorEventListener {
             audioDeviceCallback = new AudioDeviceCallback() {
 
                 @Override
-                public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                public void onAudioDevicesAdded(AudioDeviceInfo[] devices) {
                     scheduleRouteRetries();
                 }
 
                 @Override
-                public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                public void onAudioDevicesRemoved(AudioDeviceInfo[] devices) {
                     scheduleRouteRetries();
                 }
             };
@@ -114,7 +116,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
 
-        frame.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        frame.addView(root,
+                new FrameLayout.LayoutParams(-1, -1));
 
         // WebView
         webView = new WebView(this);
@@ -122,7 +125,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         root.addView(webView,
                 new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        // Compact bottom control panel
+        // Bottom compact panel
         LinearLayout panel = new LinearLayout(this);
 
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -142,26 +145,18 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         panel.setElevation(dp(3));
 
-        // Two audio buttons
+        // Buttons
         LinearLayout buttons = new LinearLayout(this);
 
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER);
 
-        Button earpiece = makeActionButton(
-                "Earpiece",
-                Color.rgb(28, 111, 190),
-                Color.rgb(18, 82, 150)
-        );
+        earpieceButton = makeActionButton("☎  Earpiece");
+        speakerButton = makeActionButton("🔊  Speaker");
 
-        Button speaker = makeActionButton(
-                "Speaker",
-                Color.rgb(230, 126, 34),
-                Color.rgb(190, 83, 19)
-        );
+        earpieceButton.setOnClickListener(v -> routeAudio(false));
 
-        earpiece.setOnClickListener(v -> routeAudio(false));
-        speaker.setOnClickListener(v -> routeAudio(true));
+        speakerButton.setOnClickListener(v -> routeAudio(true));
 
         LinearLayout.LayoutParams left =
                 new LinearLayout.LayoutParams(0, dp(34), 1f);
@@ -173,12 +168,15 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         right.leftMargin = dp(5);
 
-        buttons.addView(earpiece, left);
-        buttons.addView(speaker, right);
+        buttons.addView(earpieceButton, left);
+        buttons.addView(speakerButton, right);
 
         panel.addView(buttons);
 
-        // Volume control line
+        // Initial active button
+        updateRouteButtonStyles();
+
+        // Volume line
         volume = new SeekBar(this);
 
         volume.setMax(
@@ -264,10 +262,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         setContentView(frame);
     }
 
-    private Button makeActionButton(
-            String label,
-            int topColor,
-            int bottomColor) {
+    // Button creation
+    private Button makeActionButton(String label) {
 
         Button button = new Button(this);
 
@@ -288,16 +284,74 @@ public class MainActivity extends Activity implements SensorEventListener {
         button.setMinHeight(0);
         button.setMinimumHeight(0);
 
-        button.setBackground(
-                gradient(topColor, bottomColor, dp(8)));
-
-        button.setElevation(dp(1));
+        button.setElevation(dp(2));
 
         if (Build.VERSION.SDK_INT >= 21) {
             button.setStateListAnimator(null);
         }
 
         return button;
+    }
+
+    // Active and inactive button colors
+    private void updateRouteButtonStyles() {
+
+        if (earpieceButton == null || speakerButton == null) {
+            return;
+        }
+
+        if (speakerSelected) {
+
+            // Speaker ACTIVE
+            speakerButton.setBackground(
+                    gradient(
+                            Color.rgb(255, 145, 45),
+                            Color.rgb(210, 90, 15),
+                            dp(8)
+                    )
+            );
+
+            // Earpiece INACTIVE
+            earpieceButton.setBackground(
+                    rounded(
+                            Color.rgb(220, 226, 234),
+                            dp(8),
+                            Color.rgb(205, 213, 224),
+                            dp(1)
+                    )
+            );
+
+            earpieceButton.setTextColor(
+                    Color.rgb(75, 85, 100));
+
+            speakerButton.setTextColor(Color.WHITE);
+
+        } else {
+
+            // Earpiece ACTIVE
+            earpieceButton.setBackground(
+                    gradient(
+                            Color.rgb(40, 135, 225),
+                            Color.rgb(15, 75, 155),
+                            dp(8)
+                    )
+            );
+
+            // Speaker INACTIVE
+            speakerButton.setBackground(
+                    rounded(
+                            Color.rgb(220, 226, 234),
+                            dp(8),
+                            Color.rgb(205, 213, 224),
+                            dp(1)
+                    )
+            );
+
+            earpieceButton.setTextColor(Color.WHITE);
+
+            speakerButton.setTextColor(
+                    Color.rgb(75, 85, 100));
+        }
     }
 
     private GradientDrawable rounded(
@@ -560,8 +614,6 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
 
-        boolean routed = false;
-
         if (Build.VERSION.SDK_INT >= 31) {
 
             int wanted = speakerSelected
@@ -573,7 +625,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
                 if (device.getType() == wanted) {
 
-                    routed = audioManager.setCommunicationDevice(device);
+                    audioManager.setCommunicationDevice(device);
                     break;
                 }
             }
@@ -582,8 +634,6 @@ public class MainActivity extends Activity implements SensorEventListener {
 
             //noinspection deprecation
             audioManager.setSpeakerphoneOn(speakerSelected);
-
-            routed = true;
         }
     }
 
@@ -620,9 +670,13 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
+    // Route selection
     private void routeAudio(boolean speaker) {
 
         speakerSelected = speaker;
+
+        // Change button colors immediately
+        updateRouteButtonStyles();
 
         if (!callAudioMode) {
 
