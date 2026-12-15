@@ -7,6 +7,10 @@ import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
@@ -28,7 +32,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity
+        implements SensorEventListener {
 
     private static final int REQ_MIC = 41;
     private static final String SITE = "https://amarip.net/";
@@ -36,10 +41,14 @@ public class MainActivity extends Activity {
     private WebView webView;
     private AudioManager audioManager;
 
+    private SensorManager sensorManager;
+    private Sensor proximity;
+
     private SeekBar volume;
 
     private Button earpieceButton;
     private Button speakerButton;
+    private Button proximityButton;
 
     private AudioFocusRequest focusRequest;
     private AudioDeviceCallback audioDeviceCallback;
@@ -49,6 +58,13 @@ public class MainActivity extends Activity {
 
     private boolean callAudioMode = false;
     private boolean speakerSelected = false;
+
+    // Proximity sensor settings
+    private boolean proximityEnabled = false;
+    private boolean proximityRegistered = false;
+    private boolean proximityNear = false;
+
+    private float previousBrightness = Float.NaN;
 
     private PermissionRequest pendingMicRequest;
     private boolean micPermissionDialogOpen = false;
@@ -63,6 +79,15 @@ public class MainActivity extends Activity {
 
         audioManager = (AudioManager)
                 getSystemService(AUDIO_SERVICE);
+
+        sensorManager = (SensorManager)
+                getSystemService(SENSOR_SERVICE);
+
+        if (sensorManager != null) {
+            proximity = sensorManager.getDefaultSensor(
+                    Sensor.TYPE_PROXIMITY
+            );
+        }
 
         if (audioManager == null) {
             return;
@@ -130,16 +155,16 @@ public class MainActivity extends Activity {
                 )
         );
 
-        // Bottom control panel
+        // Bottom panel
         LinearLayout panel = new LinearLayout(this);
 
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
 
         panel.setPadding(
-                dp(12),
+                dp(10),
                 dp(5),
-                dp(12),
+                dp(10),
                 dp(4)
         );
 
@@ -154,14 +179,17 @@ public class MainActivity extends Activity {
 
         panel.setElevation(dp(3));
 
-        // Buttons layout
+        // Buttons row
         LinearLayout buttons = new LinearLayout(this);
 
         buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.setGravity(Gravity.CENTER);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
 
         earpieceButton = makeActionButton("☎  Earpiece");
         speakerButton = makeActionButton("🔊  Speaker");
+
+        // Small proximity button
+        proximityButton = makeProximityButton();
 
         earpieceButton.setOnClickListener(
                 v -> routeAudio(false)
@@ -171,28 +199,39 @@ public class MainActivity extends Activity {
                 v -> routeAudio(true)
         );
 
+        proximityButton.setOnClickListener(
+                v -> setProximityEnabled(!proximityEnabled)
+        );
+
         LinearLayout.LayoutParams left =
                 new LinearLayout.LayoutParams(
                         0, dp(34), 1f
                 );
 
-        left.rightMargin = dp(5);
+        left.rightMargin = dp(4);
 
         LinearLayout.LayoutParams right =
                 new LinearLayout.LayoutParams(
                         0, dp(34), 1f
                 );
 
-        right.leftMargin = dp(5);
+        right.rightMargin = dp(5);
+
+        LinearLayout.LayoutParams proxParams =
+                new LinearLayout.LayoutParams(
+                        dp(58), dp(34)
+                );
 
         buttons.addView(earpieceButton, left);
         buttons.addView(speakerButton, right);
+        buttons.addView(proximityButton, proxParams);
 
         panel.addView(buttons);
 
         updateRouteButtonStyles();
+        updateProximityButton();
 
-        // Volume control
+        // Volume
         volume = new SeekBar(this);
 
         volume.setMax(
@@ -240,7 +279,6 @@ public class MainActivity extends Activity {
                             boolean fromUser) {
 
                         if (fromUser) {
-
                             audioManager.setStreamVolume(
                                     AudioManager.STREAM_VOICE_CALL,
                                     value,
@@ -276,10 +314,7 @@ public class MainActivity extends Activity {
                 );
 
         panelParams.setMargins(
-                dp(7),
-                dp(3),
-                dp(7),
-                dp(5)
+                dp(7), dp(3), dp(7), dp(5)
         );
 
         root.addView(panel, panelParams);
@@ -287,7 +322,7 @@ public class MainActivity extends Activity {
         setContentView(frame);
     }
 
-    // ---------------- BUTTON STYLE ----------------
+    // ---------------- BUTTON CREATION ----------------
 
     private Button makeActionButton(String label) {
 
@@ -304,8 +339,7 @@ public class MainActivity extends Activity {
         );
 
         button.setGravity(Gravity.CENTER);
-
-        button.setPadding(dp(4), 0, dp(4), 0);
+        button.setPadding(dp(3), 0, dp(3), 0);
 
         button.setMinHeight(0);
         button.setMinimumHeight(0);
@@ -319,6 +353,41 @@ public class MainActivity extends Activity {
         return button;
     }
 
+    private Button makeProximityButton() {
+
+        Button button = new Button(this);
+
+        button.setText("PROX\nOFF");
+        button.setAllCaps(false);
+        button.setTextSize(9);
+        button.setTextColor(Color.rgb(75, 85, 100));
+
+        button.setTypeface(
+                android.graphics.Typeface.DEFAULT,
+                android.graphics.Typeface.BOLD
+        );
+
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(0, 0, 0, 0);
+
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+
+        button.setLineSpacing(0, 0.9f);
+
+        button.setElevation(dp(1));
+
+        if (Build.VERSION.SDK_INT >= 21) {
+            button.setStateListAnimator(null);
+        }
+
+        return button;
+    }
+
+    // ---------------- ROUTE BUTTON STYLE ----------------
+
     private void updateRouteButtonStyles() {
 
         if (earpieceButton == null ||
@@ -328,7 +397,6 @@ public class MainActivity extends Activity {
 
         if (speakerSelected) {
 
-            // Speaker ACTIVE
             speakerButton.setBackground(
                     gradient(
                             Color.rgb(255, 145, 45),
@@ -337,7 +405,6 @@ public class MainActivity extends Activity {
                     )
             );
 
-            // Earpiece INACTIVE
             earpieceButton.setBackground(
                     rounded(
                             Color.rgb(220, 226, 234),
@@ -355,7 +422,6 @@ public class MainActivity extends Activity {
 
         } else {
 
-            // Earpiece ACTIVE
             earpieceButton.setBackground(
                     gradient(
                             Color.rgb(40, 135, 225),
@@ -364,7 +430,6 @@ public class MainActivity extends Activity {
                     )
             );
 
-            // Speaker INACTIVE
             speakerButton.setBackground(
                     rounded(
                             Color.rgb(220, 226, 234),
@@ -381,6 +446,158 @@ public class MainActivity extends Activity {
             );
         }
     }
+
+    // ---------------- PROXIMITY BUTTON ----------------
+
+    private void updateProximityButton() {
+
+        if (proximityButton == null) {
+            return;
+        }
+
+        if (proximityEnabled) {
+
+            proximityButton.setText("PROX\nON");
+
+            proximityButton.setTextColor(Color.WHITE);
+
+            proximityButton.setBackground(
+                    gradient(
+                            Color.rgb(30, 170, 115),
+                            Color.rgb(10, 115, 75),
+                            dp(7)
+                    )
+            );
+
+        } else {
+
+            proximityButton.setText("PROX\nOFF");
+
+            proximityButton.setTextColor(
+                    Color.rgb(75, 85, 100)
+            );
+
+            proximityButton.setBackground(
+                    rounded(
+                            Color.rgb(220, 226, 234),
+                            dp(7),
+                            Color.rgb(205, 213, 224),
+                            dp(1)
+                    )
+            );
+        }
+    }
+
+    private void setProximityEnabled(boolean enabled) {
+
+        proximityEnabled = enabled;
+
+        if (!enabled) {
+            restoreScreenBrightness();
+            unregisterProximitySensor();
+        } else {
+            registerProximitySensor();
+        }
+
+        updateProximityButton();
+    }
+
+    // ---------------- PROXIMITY SENSOR ----------------
+
+    private void registerProximitySensor() {
+
+        if (!proximityEnabled ||
+                proximity == null ||
+                sensorManager == null ||
+                proximityRegistered) {
+            return;
+        }
+
+        proximityNear = false;
+
+        proximityRegistered = sensorManager.registerListener(
+                this,
+                proximity,
+                SensorManager.SENSOR_DELAY_NORMAL
+        );
+    }
+
+    private void unregisterProximitySensor() {
+
+        if (sensorManager != null &&
+                proximityRegistered) {
+
+            sensorManager.unregisterListener(this);
+            proximityRegistered = false;
+        }
+
+        proximityNear = false;
+    }
+
+    private void restoreScreenBrightness() {
+
+        if (Float.isNaN(previousBrightness)) {
+            return;
+        }
+
+        WindowManager.LayoutParams params =
+                getWindow().getAttributes();
+
+        params.screenBrightness = previousBrightness;
+
+        getWindow().setAttributes(params);
+
+        previousBrightness = Float.NaN;
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+
+        if (!proximityEnabled ||
+                !callAudioMode ||
+                event.sensor.getType() != Sensor.TYPE_PROXIMITY) {
+            return;
+        }
+
+        boolean near =
+                event.values[0] < event.sensor.getMaximumRange();
+
+        if (near == proximityNear) {
+            return;
+        }
+
+        proximityNear = near;
+
+        WindowManager.LayoutParams params =
+                getWindow().getAttributes();
+
+        if (near) {
+
+            if (Float.isNaN(previousBrightness)) {
+                previousBrightness = params.screenBrightness;
+            }
+
+            params.screenBrightness = 0.01f;
+
+        } else {
+
+            if (!Float.isNaN(previousBrightness)) {
+
+                params.screenBrightness = previousBrightness;
+                previousBrightness = Float.NaN;
+            }
+        }
+
+        getWindow().setAttributes(params);
+    }
+
+    @Override
+    public void onAccuracyChanged(
+            Sensor sensor,
+            int accuracy) {
+    }
+
+    // ---------------- DRAWABLES ----------------
 
     private GradientDrawable rounded(
             int color,
@@ -618,6 +835,10 @@ public class MainActivity extends Activity {
         requestAudioFocus();
         applyAudioRoute();
 
+        if (proximityEnabled) {
+            registerProximitySensor();
+        }
+
         getWindow().addFlags(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         );
@@ -751,9 +972,19 @@ public class MainActivity extends Activity {
         super.onResume();
 
         if (audioManager != null) {
+
             activateCallAudio();
             scheduleRouteRetries();
         }
+    }
+
+    @Override
+    protected void onPause() {
+
+        unregisterProximitySensor();
+        restoreScreenBrightness();
+
+        super.onPause();
     }
 
     private int dp(int value) {
@@ -780,6 +1011,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+
+        unregisterProximitySensor();
+        restoreScreenBrightness();
 
         audioHandler.removeCallbacksAndMessages(null);
 
