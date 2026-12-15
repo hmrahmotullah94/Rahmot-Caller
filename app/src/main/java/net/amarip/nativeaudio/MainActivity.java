@@ -36,7 +36,7 @@ import android.widget.Toast;
 public class MainActivity extends Activity {
 
     private static final int REQ_MIC = 41;
-    private static final String SITE = "https://amarip.net/";
+    private static final String SITE = "https://amarip.net/#dialer";
 
     private WebView webView;
     private AudioManager audioManager;
