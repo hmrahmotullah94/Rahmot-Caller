@@ -41,6 +41,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private AudioFocusRequest focusRequest;
     private boolean callAudioMode = false;
     private int previousBrightness = -1;
+    private PermissionRequest pendingWebPermissionRequest;
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -49,7 +50,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         proximity = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         buildScreen();
         setupWebView();
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        // Request Android microphone permission before the website starts a call.
+        if (Build.VERSION.SDK_INT >= 23 &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
         }
     }
@@ -129,23 +132,66 @@ public class MainActivity extends Activity implements SensorEventListener {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
-                    boolean trusted = request.getOrigin() != null &&
-                            ("https://amarip.net".equals(request.getOrigin().toString()) ||
-                             request.getOrigin().toString().endsWith(".amarip.net/"));
-                    if (!trusted) { request.deny(); return; }
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        String[] resources = request.getResources();
-                        java.util.ArrayList<String> allowed = new java.util.ArrayList<>();
-                        for (String r : resources) {
-                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) ||
-                                PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) allowed.add(r);
-                        }
-                        if (!allowed.isEmpty()) request.grant(allowed.toArray(new String[0])); else request.deny();
-                    } else request.deny();
+                    String origin = request.getOrigin() == null ? "" : request.getOrigin().toString();
+                    boolean trusted = origin.equals("https://amarip.net") ||
+                            origin.equals("https://www.amarip.net") ||
+                            origin.matches("^https://([a-zA-Z0-9-]+\\\\.)*amarip\\\\.net(:443)?/?$");
+                    if (!trusted) {
+                        request.deny();
+                        return;
+                    }
+
+                    if (Build.VERSION.SDK_INT < 23 ||
+                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        grantWebAudioPermission(request);
+                    } else {
+                        // Keep the WebView request pending until Android permission is answered.
+                        if (pendingWebPermissionRequest != null) pendingWebPermissionRequest.deny();
+                        pendingWebPermissionRequest = request;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                    }
                 });
+            }
+
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingWebPermissionRequest == request) pendingWebPermissionRequest = null;
             }
         });
         webView.loadUrl(SITE);
+    }
+
+    private void grantWebAudioPermission(PermissionRequest request) {
+        java.util.ArrayList<String> allowed = new java.util.ArrayList<>();
+        for (String resource : request.getResources()) {
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+                allowed.add(resource);
+            }
+        }
+        if (!allowed.isEmpty()) request.grant(allowed.toArray(new String[0]));
+        else request.deny();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC) {
+            boolean granted = grantResults.length > 0 &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED;
+
+            PermissionRequest pending = pendingWebPermissionRequest;
+            pendingWebPermissionRequest = null;
+
+            if (pending != null) {
+                if (granted) grantWebAudioPermission(pending);
+                else pending.deny();
+            }
+
+            if (granted) {
+                status.setText("মাইক্রোফোন অনুমতি চালু হয়েছে");
+            } else {
+                status.setText("মাইক্রোফোন অনুমতি দেওয়া হয়নি। App Settings থেকে চালু করুন।");
+            }
+        }
     }
 
     private void activateCallAudio() {
@@ -232,6 +278,10 @@ public class MainActivity extends Activity implements SensorEventListener {
             audioManager.setSpeakerphoneOn(false);
             audioManager.setMode(AudioManager.MODE_NORMAL);
             if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) audioManager.abandonAudioFocusRequest(focusRequest);
+        }
+        if (pendingWebPermissionRequest != null) {
+            pendingWebPermissionRequest.deny();
+            pendingWebPermissionRequest = null;
         }
         if (webView != null) { webView.loadUrl("about:blank"); webView.destroy(); }
         super.onDestroy();
