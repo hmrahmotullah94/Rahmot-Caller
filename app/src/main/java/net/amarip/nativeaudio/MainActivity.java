@@ -10,6 +10,7 @@ import android.content.res.ColorStateList;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.AudioDeviceCallback;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -44,7 +45,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private SeekBar volume;
     private AudioFocusRequest focusRequest;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
-    private AudioManager.AudioDeviceCallback audioDeviceCallback;
+    private AudioDeviceCallback audioDeviceCallback;
     private boolean callAudioMode = false;
     private boolean speakerSelected = false;
     private int previousBrightness = -1;
@@ -62,7 +63,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             audioManager.setSpeakerphoneOn(false);
         }
         if (Build.VERSION.SDK_INT >= 23) {
-            audioDeviceCallback = new AudioManager.AudioDeviceCallback() {
+            audioDeviceCallback = new AudioDeviceCallback() {
                 @Override public void onAudioDevicesAdded(android.media.AudioDeviceInfo[] addedDevices) {
                     scheduleRouteRetries();
                 }
