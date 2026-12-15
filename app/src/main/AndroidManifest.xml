@@ -8,8 +8,8 @@
     <application
         android:allowBackup="false"
         android:label="Rahmot Caller"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:icon="@drawable/rahmot_caller_logo"
+        android:roundIcon="@drawable/rahmot_caller_logo"
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
         <activity
