@@ -8,6 +8,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.content.res.ColorStateList;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
@@ -48,7 +50,8 @@ public class MainActivity extends Activity implements SensorEventListener {
     private AudioFocusRequest focusRequest;
     private final Handler audioHandler = new Handler(Looper.getMainLooper());
 
-    private AudioManager.AudioDeviceCallback audioDeviceCallback;
+    // FIX: AudioDeviceCallback is a separate android.media class
+    private AudioDeviceCallback audioDeviceCallback;
 
     private boolean callAudioMode = false;
     private boolean speakerSelected = false;
@@ -73,17 +76,15 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         if (Build.VERSION.SDK_INT >= 23) {
 
-            audioDeviceCallback = new AudioManager.AudioDeviceCallback() {
+            audioDeviceCallback = new AudioDeviceCallback() {
 
                 @Override
-                public void onAudioDevicesAdded(
-                        android.media.AudioDeviceInfo[] addedDevices) {
+                public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
                     scheduleRouteRetries();
                 }
 
                 @Override
-                public void onAudioDevicesRemoved(
-                        android.media.AudioDeviceInfo[] removedDevices) {
+                public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
                     scheduleRouteRetries();
                 }
             };
@@ -113,29 +114,22 @@ public class MainActivity extends Activity implements SensorEventListener {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
 
-        frame.addView(root, new FrameLayout.LayoutParams(
-                -1, -1));
+        frame.addView(root, new FrameLayout.LayoutParams(-1, -1));
 
         // WebView
         webView = new WebView(this);
 
         root.addView(webView,
-                new LinearLayout.LayoutParams(
-                        -1, 0, 1f));
+                new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // Compact bottom control panel
         LinearLayout panel = new LinearLayout(this);
 
         panel.setOrientation(LinearLayout.VERTICAL);
-
         panel.setGravity(Gravity.CENTER);
 
         panel.setPadding(
-                dp(12),
-                dp(5),
-                dp(12),
-                dp(4)
-        );
+                dp(12), dp(5), dp(12), dp(4));
 
         panel.setBackground(
                 rounded(
@@ -167,18 +161,15 @@ public class MainActivity extends Activity implements SensorEventListener {
         );
 
         earpiece.setOnClickListener(v -> routeAudio(false));
-
         speaker.setOnClickListener(v -> routeAudio(true));
 
         LinearLayout.LayoutParams left =
-                new LinearLayout.LayoutParams(
-                        0, dp(34), 1f);
+                new LinearLayout.LayoutParams(0, dp(34), 1f);
 
         left.rightMargin = dp(5);
 
         LinearLayout.LayoutParams right =
-                new LinearLayout.LayoutParams(
-                        0, dp(34), 1f);
+                new LinearLayout.LayoutParams(0, dp(34), 1f);
 
         right.leftMargin = dp(5);
 
@@ -187,7 +178,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         panel.addView(buttons);
 
-        // Volume line
+        // Volume control line
         volume = new SeekBar(this);
 
         volume.setMax(
@@ -215,8 +206,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                             Color.rgb(211, 222, 234)));
         }
 
-        volume.setPadding(
-                dp(3), 0, dp(3), 0);
+        volume.setPadding(dp(3), 0, dp(3), 0);
 
         volume.setOnSeekBarChangeListener(
                 new SeekBar.OnSeekBarChangeListener() {
@@ -248,16 +238,14 @@ public class MainActivity extends Activity implements SensorEventListener {
         );
 
         LinearLayout.LayoutParams volumeParams =
-                new LinearLayout.LayoutParams(
-                        -1, dp(28));
+                new LinearLayout.LayoutParams(-1, dp(28));
 
         volumeParams.topMargin = dp(1);
 
         panel.addView(volume, volumeParams);
 
         LinearLayout.LayoutParams panelParams =
-                new LinearLayout.LayoutParams(
-                        -1, -2);
+                new LinearLayout.LayoutParams(-1, -2);
 
         panelParams.setMargins(
                 dp(7), dp(3), dp(7), dp(5));
@@ -285,9 +273,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         button.setText(label);
         button.setAllCaps(false);
-
         button.setTextSize(12);
-
         button.setTextColor(Color.WHITE);
 
         button.setTypeface(
@@ -297,19 +283,13 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         button.setGravity(Gravity.CENTER);
 
-        button.setPadding(
-                dp(4), 0, dp(4), 0);
+        button.setPadding(dp(4), 0, dp(4), 0);
 
         button.setMinHeight(0);
         button.setMinimumHeight(0);
 
         button.setBackground(
-                gradient(
-                        topColor,
-                        bottomColor,
-                        dp(8)
-                )
-        );
+                gradient(topColor, bottomColor, dp(8)));
 
         button.setElevation(dp(1));
 
@@ -330,7 +310,6 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         d.setColor(color);
         d.setCornerRadius(radius);
-
         d.setStroke(strokeWidth, strokeColor);
 
         return d;
@@ -347,7 +326,6 @@ public class MainActivity extends Activity implements SensorEventListener {
         );
 
         d.setCornerRadius(radius);
-
         d.setStroke(dp(1), bottomColor);
 
         return d;
@@ -368,9 +346,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         webView.setWebViewClient(new WebViewClient() {
 
             @Override
-            public void onPageFinished(
-                    WebView view,
-                    String url) {
+            public void onPageFinished(WebView view, String url) {
 
                 super.onPageFinished(view, url);
 
@@ -510,7 +486,6 @@ public class MainActivity extends Activity implements SensorEventListener {
                     grantResults[0] == PackageManager.PERMISSION_GRANTED;
 
             PermissionRequest request = pendingMicRequest;
-
             pendingMicRequest = null;
 
             if (request != null) {
@@ -523,7 +498,6 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
 
             if (granted) {
-
                 activateCallAudio();
                 scheduleRouteRetries();
             }
@@ -536,11 +510,9 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         callAudioMode = true;
 
-        audioManager.setMode(
-                AudioManager.MODE_IN_COMMUNICATION);
+        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
 
         requestAudioFocus();
-
         applyAudioRoute();
 
         if (proximity != null) {
@@ -586,24 +558,22 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         if (audioManager == null) return;
 
-        audioManager.setMode(
-                AudioManager.MODE_IN_COMMUNICATION);
+        audioManager.setMode(AudioManager.MODE_IN_COMMUNICATION);
 
         boolean routed = false;
 
         if (Build.VERSION.SDK_INT >= 31) {
 
             int wanted = speakerSelected
-                    ? android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                    : android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                    ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
 
-            for (android.media.AudioDeviceInfo device :
+            for (AudioDeviceInfo device :
                     audioManager.getAvailableCommunicationDevices()) {
 
                 if (device.getType() == wanted) {
 
                     routed = audioManager.setCommunicationDevice(device);
-
                     break;
                 }
             }
@@ -664,7 +634,6 @@ public class MainActivity extends Activity implements SensorEventListener {
                     AudioManager.MODE_IN_COMMUNICATION);
 
             requestAudioFocus();
-
             applyAudioRoute();
         }
 
@@ -689,9 +658,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                     getWindow().getAttributes();
 
             if (previousBrightness < 0) {
-
-                previousBrightness =
-                        (int)(lp.screenBrightness * 255);
+                previousBrightness = (int)(lp.screenBrightness * 255);
             }
 
             lp.screenBrightness = 0.01f;
@@ -713,9 +680,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
 
     @Override
-    public void onAccuracyChanged(
-            Sensor sensor,
-            int accuracy) {
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {
     }
 
     @Override
@@ -726,7 +691,6 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (audioManager != null) {
 
             activateCallAudio();
-
             scheduleRouteRetries();
         }
     }
@@ -781,22 +745,17 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (Build.VERSION.SDK_INT >= 26 &&
                     focusRequest != null) {
 
-                audioManager.abandonAudioFocusRequest(
-                        focusRequest);
+                audioManager.abandonAudioFocusRequest(focusRequest);
             }
         }
 
         if (pendingMicRequest != null) {
-
             pendingMicRequest.deny();
-
             pendingMicRequest = null;
         }
 
         if (webView != null) {
-
             webView.loadUrl("about:blank");
-
             webView.destroy();
         }
 
