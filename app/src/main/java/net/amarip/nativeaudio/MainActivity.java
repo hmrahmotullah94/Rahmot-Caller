@@ -8,8 +8,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceCallback;
@@ -20,20 +18,22 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
-import android.view.WindowManager;
+import android.os.PowerManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.Gravity;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.Toast;
 
-public class MainActivity extends Activity
-        implements SensorEventListener {
+public class MainActivity extends Activity {
 
     private static final int REQ_MIC = 41;
     private static final String SITE = "https://amarip.net/";
@@ -43,6 +43,9 @@ public class MainActivity extends Activity
 
     private SensorManager sensorManager;
     private Sensor proximity;
+
+    private PowerManager powerManager;
+    private PowerManager.WakeLock proximityWakeLock;
 
     private SeekBar volume;
 
@@ -56,15 +59,13 @@ public class MainActivity extends Activity
     private final Handler audioHandler =
             new Handler(Looper.getMainLooper());
 
-    private boolean callAudioMode = false;
+    private boolean audioModeActive = false;
     private boolean speakerSelected = false;
 
-    // Proximity sensor settings
+    // Proximity settings
     private boolean proximityEnabled = false;
-    private boolean proximityRegistered = false;
-    private boolean proximityNear = false;
-
-    private float previousBrightness = Float.NaN;
+    private boolean webCallActive = false;
+    private boolean activityResumed = false;
 
     private PermissionRequest pendingMicRequest;
     private boolean micPermissionDialogOpen = false;
@@ -83,6 +84,9 @@ public class MainActivity extends Activity
         sensorManager = (SensorManager)
                 getSystemService(SENSOR_SERVICE);
 
+        powerManager = (PowerManager)
+                getSystemService(POWER_SERVICE);
+
         if (sensorManager != null) {
             proximity = sensorManager.getDefaultSensor(
                     Sensor.TYPE_PROXIMITY
@@ -90,6 +94,7 @@ public class MainActivity extends Activity
         }
 
         if (audioManager == null) {
+            finish();
             return;
         }
 
@@ -121,11 +126,207 @@ public class MainActivity extends Activity
             );
         }
 
+        createProximityWakeLock();
+
         buildScreen();
         setupWebView();
 
-        activateCallAudio();
+        activateAudioMode();
         scheduleRouteRetries();
+    }
+
+    // ---------------- PROXIMITY WAKE LOCK ----------------
+
+    private void createProximityWakeLock() {
+
+        if (powerManager == null) return;
+
+        if (Build.VERSION.SDK_INT >= 21) {
+
+            try {
+                proximityWakeLock = powerManager.newWakeLock(
+                        PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                        getPackageName() + ":ProximityLock"
+                );
+
+                proximityWakeLock.setReferenceCounted(false);
+
+            } catch (Exception e) {
+                proximityWakeLock = null;
+            }
+        }
+    }
+
+    private void updateProximityOperation() {
+
+        boolean shouldWork =
+                proximityEnabled &&
+                webCallActive &&
+                activityResumed;
+
+        if (!shouldWork) {
+            releaseProximityWakeLock();
+            return;
+        }
+
+        if (proximity == null) {
+            releaseProximityWakeLock();
+            return;
+        }
+
+        if (proximityWakeLock == null) {
+            return;
+        }
+
+        try {
+            if (!proximityWakeLock.isHeld()) {
+                proximityWakeLock.acquire();
+            }
+        } catch (Exception e) {
+            releaseProximityWakeLock();
+        }
+    }
+
+    private void releaseProximityWakeLock() {
+
+        if (proximityWakeLock != null) {
+
+            try {
+                if (proximityWakeLock.isHeld()) {
+                    proximityWakeLock.release();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private void setProximityEnabled(boolean enabled) {
+
+        if (enabled && proximity == null) {
+
+            Toast.makeText(
+                    this,
+                    "এই ফোনে Proximity Sensor পাওয়া যায়নি",
+                    Toast.LENGTH_LONG
+            ).show();
+
+            proximityEnabled = false;
+            updateProximityButton();
+            return;
+        }
+
+        proximityEnabled = enabled;
+
+        updateProximityButton();
+        updateProximityOperation();
+
+        if (enabled) {
+
+            Toast.makeText(
+                    this,
+                    "Proximity ON: শুধু কল চলাকালে কাজ করবে",
+                    Toast.LENGTH_SHORT
+            ).show();
+
+        } else {
+
+            Toast.makeText(
+                    this,
+                    "Proximity OFF",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    // ---------------- WEBRTC CALL DETECTION ----------------
+
+    private class CallBridge {
+
+        @JavascriptInterface
+        public void onCallStateChanged(boolean active) {
+
+            runOnUiThread(() -> {
+
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+
+                webCallActive = active;
+
+                updateProximityOperation();
+
+                if (!active) {
+                    releaseProximityWakeLock();
+                }
+            });
+        }
+    }
+
+    private void injectCallDetectionScript() {
+
+        if (webView == null) return;
+
+        String script =
+                "(function(){"
+                + "if(window.__androidCallMonitorInstalled)return;"
+                + "window.__androidCallMonitorInstalled=true;"
+                + "var pcs=[];"
+                + "var lastState=null;"
+                + "var NativePC=window.RTCPeerConnection;"
+                + "if(!NativePC)return;"
+
+                + "function addPC(pc){"
+                + "if(!pc||pcs.indexOf(pc)>=0)return;"
+                + "pcs.push(pc);"
+                + "pc.addEventListener('connectionstatechange',check);"
+                + "pc.addEventListener('iceconnectionstatechange',check);"
+                + "pc.addEventListener('track',check);"
+                + "}"
+
+                + "function hasAudio(pc){"
+                + "try{"
+                + "var tracks=[];"
+                + "pc.getReceivers().forEach(function(r){"
+                + "if(r.track)tracks.push(r.track);"
+                + "});"
+                + "pc.getSenders().forEach(function(s){"
+                + "if(s.track)tracks.push(s.track);"
+                + "});"
+                + "return tracks.some(function(t){"
+                + "return t.kind==='audio'&&t.readyState==='live'&&t.enabled;"
+                + "});"
+                + "}catch(e){return false;}"
+                + "}"
+
+                + "function check(){"
+                + "var active=pcs.some(function(pc){"
+                + "var connected=pc.connectionState==='connected'"
+                + "||pc.iceConnectionState==='connected'"
+                + "||pc.iceConnectionState==='completed';"
+                + "return connected&&hasAudio(pc);"
+                + "});"
+                + "if(active!==lastState){"
+                + "lastState=active;"
+                + "if(window.AndroidCallBridge){"
+                + "window.AndroidCallBridge.onCallStateChanged(active);"
+                + "}"
+                + "}"
+                + "}"
+
+                + "function WrappedPC(){"
+                + "var pc=Reflect.construct(NativePC,arguments);"
+                + "addPC(pc);"
+                + "return pc;"
+                + "}"
+
+                + "WrappedPC.prototype=NativePC.prototype;"
+                + "Object.setPrototypeOf(WrappedPC,NativePC);"
+                + "window.RTCPeerConnection=WrappedPC;"
+
+                + "setInterval(check,700);"
+                + "})();";
+
+        webView.evaluateJavascript(script, null);
     }
 
     // ---------------- SCREEN UI ----------------
@@ -144,7 +345,6 @@ public class MainActivity extends Activity
                 new FrameLayout.LayoutParams(-1, -1)
         );
 
-        // WebView
         webView = new WebView(this);
         webView.setBackgroundColor(Color.WHITE);
 
@@ -155,17 +355,11 @@ public class MainActivity extends Activity
                 )
         );
 
-        // Bottom panel
         LinearLayout panel = new LinearLayout(this);
-
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
-
         panel.setPadding(
-                dp(10),
-                dp(5),
-                dp(10),
-                dp(4)
+                dp(10), dp(5), dp(10), dp(4)
         );
 
         panel.setBackground(
@@ -179,16 +373,12 @@ public class MainActivity extends Activity
 
         panel.setElevation(dp(3));
 
-        // Buttons row
         LinearLayout buttons = new LinearLayout(this);
-
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
 
         earpieceButton = makeActionButton("☎  Earpiece");
         speakerButton = makeActionButton("🔊  Speaker");
-
-        // Small proximity button
         proximityButton = makeProximityButton();
 
         earpieceButton.setOnClickListener(
@@ -204,23 +394,15 @@ public class MainActivity extends Activity
         );
 
         LinearLayout.LayoutParams left =
-                new LinearLayout.LayoutParams(
-                        0, dp(34), 1f
-                );
-
+                new LinearLayout.LayoutParams(0, dp(34), 1f);
         left.rightMargin = dp(4);
 
         LinearLayout.LayoutParams right =
-                new LinearLayout.LayoutParams(
-                        0, dp(34), 1f
-                );
-
+                new LinearLayout.LayoutParams(0, dp(34), 1f);
         right.rightMargin = dp(5);
 
         LinearLayout.LayoutParams proxParams =
-                new LinearLayout.LayoutParams(
-                        dp(58), dp(34)
-                );
+                new LinearLayout.LayoutParams(dp(58), dp(34));
 
         buttons.addView(earpieceButton, left);
         buttons.addView(speakerButton, right);
@@ -231,7 +413,6 @@ public class MainActivity extends Activity
         updateRouteButtonStyles();
         updateProximityButton();
 
-        // Volume
         volume = new SeekBar(this);
 
         volume.setMax(
@@ -288,30 +469,24 @@ public class MainActivity extends Activity
                     }
 
                     @Override
-                    public void onStartTrackingTouch(
-                            SeekBar bar) {
+                    public void onStartTrackingTouch(SeekBar bar) {
                     }
 
                     @Override
-                    public void onStopTrackingTouch(
-                            SeekBar bar) {
+                    public void onStopTrackingTouch(SeekBar bar) {
                     }
                 }
         );
 
         LinearLayout.LayoutParams volumeParams =
-                new LinearLayout.LayoutParams(
-                        -1, dp(28)
-                );
+                new LinearLayout.LayoutParams(-1, dp(28));
 
         volumeParams.topMargin = dp(1);
 
         panel.addView(volume, volumeParams);
 
         LinearLayout.LayoutParams panelParams =
-                new LinearLayout.LayoutParams(
-                        -1, -2
-                );
+                new LinearLayout.LayoutParams(-1, -2);
 
         panelParams.setMargins(
                 dp(7), dp(3), dp(7), dp(5)
@@ -322,7 +497,7 @@ public class MainActivity extends Activity
         setContentView(frame);
     }
 
-    // ---------------- BUTTON CREATION ----------------
+    // ---------------- BUTTONS ----------------
 
     private Button makeActionButton(String label) {
 
@@ -340,10 +515,8 @@ public class MainActivity extends Activity
 
         button.setGravity(Gravity.CENTER);
         button.setPadding(dp(3), 0, dp(3), 0);
-
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-
         button.setElevation(dp(2));
 
         if (Build.VERSION.SDK_INT >= 21) {
@@ -369,14 +542,11 @@ public class MainActivity extends Activity
 
         button.setGravity(Gravity.CENTER);
         button.setPadding(0, 0, 0, 0);
-
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-
         button.setLineSpacing(0, 0.9f);
-
         button.setElevation(dp(1));
 
         if (Build.VERSION.SDK_INT >= 21) {
@@ -385,8 +555,6 @@ public class MainActivity extends Activity
 
         return button;
     }
-
-    // ---------------- ROUTE BUTTON STYLE ----------------
 
     private void updateRouteButtonStyles() {
 
@@ -447,18 +615,13 @@ public class MainActivity extends Activity
         }
     }
 
-    // ---------------- PROXIMITY BUTTON ----------------
-
     private void updateProximityButton() {
 
-        if (proximityButton == null) {
-            return;
-        }
+        if (proximityButton == null) return;
 
         if (proximityEnabled) {
 
             proximityButton.setText("PROX\nON");
-
             proximityButton.setTextColor(Color.WHITE);
 
             proximityButton.setBackground(
@@ -488,115 +651,6 @@ public class MainActivity extends Activity
         }
     }
 
-    private void setProximityEnabled(boolean enabled) {
-
-        proximityEnabled = enabled;
-
-        if (!enabled) {
-            restoreScreenBrightness();
-            unregisterProximitySensor();
-        } else {
-            registerProximitySensor();
-        }
-
-        updateProximityButton();
-    }
-
-    // ---------------- PROXIMITY SENSOR ----------------
-
-    private void registerProximitySensor() {
-
-        if (!proximityEnabled ||
-                proximity == null ||
-                sensorManager == null ||
-                proximityRegistered) {
-            return;
-        }
-
-        proximityNear = false;
-
-        proximityRegistered = sensorManager.registerListener(
-                this,
-                proximity,
-                SensorManager.SENSOR_DELAY_NORMAL
-        );
-    }
-
-    private void unregisterProximitySensor() {
-
-        if (sensorManager != null &&
-                proximityRegistered) {
-
-            sensorManager.unregisterListener(this);
-            proximityRegistered = false;
-        }
-
-        proximityNear = false;
-    }
-
-    private void restoreScreenBrightness() {
-
-        if (Float.isNaN(previousBrightness)) {
-            return;
-        }
-
-        WindowManager.LayoutParams params =
-                getWindow().getAttributes();
-
-        params.screenBrightness = previousBrightness;
-
-        getWindow().setAttributes(params);
-
-        previousBrightness = Float.NaN;
-    }
-
-    @Override
-    public void onSensorChanged(SensorEvent event) {
-
-        if (!proximityEnabled ||
-                !callAudioMode ||
-                event.sensor.getType() != Sensor.TYPE_PROXIMITY) {
-            return;
-        }
-
-        boolean near =
-                event.values[0] < event.sensor.getMaximumRange();
-
-        if (near == proximityNear) {
-            return;
-        }
-
-        proximityNear = near;
-
-        WindowManager.LayoutParams params =
-                getWindow().getAttributes();
-
-        if (near) {
-
-            if (Float.isNaN(previousBrightness)) {
-                previousBrightness = params.screenBrightness;
-            }
-
-            params.screenBrightness = 0.01f;
-
-        } else {
-
-            if (!Float.isNaN(previousBrightness)) {
-
-                params.screenBrightness = previousBrightness;
-                previousBrightness = Float.NaN;
-            }
-        }
-
-        getWindow().setAttributes(params);
-    }
-
-    @Override
-    public void onAccuracyChanged(
-            Sensor sensor,
-            int accuracy) {
-    }
-
     // ---------------- DRAWABLES ----------------
 
     private GradientDrawable rounded(
@@ -606,7 +660,6 @@ public class MainActivity extends Activity
             int strokeWidth) {
 
         GradientDrawable d = new GradientDrawable();
-
         d.setColor(color);
         d.setCornerRadius(radius);
         d.setStroke(strokeWidth, strokeColor);
@@ -644,6 +697,11 @@ public class MainActivity extends Activity
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
 
+        webView.addJavascriptInterface(
+                new CallBridge(),
+                "AndroidCallBridge"
+        );
+
         webView.setWebViewClient(new WebViewClient() {
 
             @Override
@@ -657,7 +715,9 @@ public class MainActivity extends Activity
                         (url.startsWith("https://amarip.net/") ||
                          url.startsWith("https://www.amarip.net/"))) {
 
-                    activateCallAudio();
+                    injectCallDetectionScript();
+
+                    activateAudioMode();
                     scheduleRouteRetries();
                 }
             }
@@ -687,12 +747,10 @@ public class MainActivity extends Activity
 
                     boolean asksForAudio = false;
 
-                    for (String resource :
-                            request.getResources()) {
+                    for (String resource : request.getResources()) {
 
                         if (PermissionRequest.RESOURCE_AUDIO_CAPTURE
                                 .equals(resource)) {
-
                             asksForAudio = true;
                             break;
                         }
@@ -714,7 +772,6 @@ public class MainActivity extends Activity
 
                         if (pendingMicRequest != null &&
                                 pendingMicRequest != request) {
-
                             pendingMicRequest.deny();
                         }
 
@@ -760,7 +817,6 @@ public class MainActivity extends Activity
 
             if (PermissionRequest.RESOURCE_AUDIO_CAPTURE
                     .equals(resource)) {
-
                 allowed.add(resource);
             }
         }
@@ -775,7 +831,7 @@ public class MainActivity extends Activity
                     allowed.toArray(new String[0])
             );
 
-            activateCallAudio();
+            activateAudioMode();
             scheduleRouteRetries();
         }
     }
@@ -814,7 +870,7 @@ public class MainActivity extends Activity
             }
 
             if (granted) {
-                activateCallAudio();
+                activateAudioMode();
                 scheduleRouteRetries();
             }
         }
@@ -822,11 +878,11 @@ public class MainActivity extends Activity
 
     // ---------------- AUDIO CONTROL ----------------
 
-    private void activateCallAudio() {
+    private void activateAudioMode() {
 
         if (audioManager == null) return;
 
-        callAudioMode = true;
+        audioModeActive = true;
 
         audioManager.setMode(
                 AudioManager.MODE_IN_COMMUNICATION
@@ -834,10 +890,6 @@ public class MainActivity extends Activity
 
         requestAudioFocus();
         applyAudioRoute();
-
-        if (proximityEnabled) {
-            registerProximitySensor();
-        }
 
         getWindow().addFlags(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
@@ -856,8 +908,7 @@ public class MainActivity extends Activity
 
             audioHandler.postDelayed(() -> {
 
-                if (callAudioMode &&
-                        audioManager != null) {
+                if (audioModeActive && audioManager != null) {
 
                     audioManager.setMode(
                             AudioManager.MODE_IN_COMMUNICATION
@@ -888,7 +939,6 @@ public class MainActivity extends Activity
                     audioManager.getAvailableCommunicationDevices()) {
 
                 if (device.getType() == wanted) {
-
                     audioManager.setCommunicationDevice(device);
                     break;
                 }
@@ -947,19 +997,9 @@ public class MainActivity extends Activity
 
         updateRouteButtonStyles();
 
-        if (!callAudioMode) {
-
-            activateCallAudio();
-
-        } else {
-
-            audioManager.setMode(
-                    AudioManager.MODE_IN_COMMUNICATION
-            );
-
-            requestAudioFocus();
-            applyAudioRoute();
-        }
+        activateAudioMode();
+        requestAudioFocus();
+        applyAudioRoute();
 
         scheduleRouteRetries();
     }
@@ -971,18 +1011,22 @@ public class MainActivity extends Activity
 
         super.onResume();
 
-        if (audioManager != null) {
+        activityResumed = true;
 
-            activateCallAudio();
+        if (audioManager != null) {
+            activateAudioMode();
             scheduleRouteRetries();
         }
+
+        updateProximityOperation();
     }
 
     @Override
     protected void onPause() {
 
-        unregisterProximitySensor();
-        restoreScreenBrightness();
+        activityResumed = false;
+
+        releaseProximityWakeLock();
 
         super.onPause();
     }
@@ -998,13 +1042,9 @@ public class MainActivity extends Activity
     @Override
     public void onBackPressed() {
 
-        if (webView != null &&
-                webView.canGoBack()) {
-
+        if (webView != null && webView.canGoBack()) {
             webView.goBack();
-
         } else {
-
             super.onBackPressed();
         }
     }
@@ -1012,8 +1052,7 @@ public class MainActivity extends Activity
     @Override
     protected void onDestroy() {
 
-        unregisterProximitySensor();
-        restoreScreenBrightness();
+        releaseProximityWakeLock();
 
         audioHandler.removeCallbacksAndMessages(null);
 
@@ -1049,7 +1088,6 @@ public class MainActivity extends Activity
         }
 
         if (pendingMicRequest != null) {
-
             pendingMicRequest.deny();
             pendingMicRequest = null;
         }
@@ -1058,6 +1096,7 @@ public class MainActivity extends Activity
 
             webView.stopLoading();
             webView.loadUrl("about:blank");
+            webView.removeJavascriptInterface("AndroidCallBridge");
             webView.destroy();
             webView = null;
         }
