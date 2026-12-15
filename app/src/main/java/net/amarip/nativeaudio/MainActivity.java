@@ -47,6 +47,10 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
+        // Default to private earpiece output; never enable loudspeaker automatically.
+        audioManager.setMode(AudioManager.MODE_NORMAL);
+        //noinspection deprecation
+        audioManager.setSpeakerphoneOn(false);
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         proximity = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         buildScreen();
