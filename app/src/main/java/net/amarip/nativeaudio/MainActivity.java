@@ -97,7 +97,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         // Classic, colorful control deck.
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(13), dp(16), dp(13));
+        panel.setPadding(dp(16), dp(8), dp(16), dp(8));
         panel.setBackground(rounded(Color.rgb(250, 252, 255), dp(20), Color.rgb(220, 229, 240), dp(1)));
         panel.setElevation(dp(8));
 
@@ -360,12 +360,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             audioManager.setSpeakerphoneOn(speakerSelected);
             routed = true;
         }
-        if (status != null) {
-            if (routed) status.setText(speakerSelected
-                    ? "●  Speaker চালু আছে"
-                    : "●  Auto Earpiece চালু আছে");
-            else status.setText("●  Earpiece সংযোগ হচ্ছে…");
-        }
+        
     }
 
     private void requestAudioFocus() {
