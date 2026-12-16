@@ -577,7 +577,7 @@ public class MainActivity extends Activity {
 
         Button button = new Button(this);
 
-        button.setText("WAIT");
+        button.setText("LOADING");
         button.setAllCaps(false);
         button.setTextSize(8);
         button.setTextColor(Color.WHITE);
@@ -709,7 +709,7 @@ public class MainActivity extends Activity {
 
         if (status == STATUS_ONLINE) {
 
-            connectionButton.setText("ONLINE");
+            connectionButton.setText("LOADED");
             connectionButton.setTextColor(Color.WHITE);
 
             connectionButton.setBackground(
