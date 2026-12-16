@@ -380,7 +380,7 @@ public class MainActivity extends Activity {
                 "Developed🛠️by HM Rahmotullah, CST-6,RU👉"
         );
 
-        developerText.setTextSize(9);
+        developerText.setTextSize(12);
         developerText.setTextColor(
                 Color.rgb(85, 100, 115)
         );
@@ -403,7 +403,7 @@ public class MainActivity extends Activity {
         TextView facebookButton = new TextView(this);
 
         facebookButton.setText("f");
-        facebookButton.setTextSize(17);
+        facebookButton.setTextSize(13);
         facebookButton.setTextColor(Color.WHITE);
 
         facebookButton.setTypeface(
@@ -448,7 +448,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fbParams =
                 new LinearLayout.LayoutParams(
                         dp(22),
-                        dp(19)
+                        dp(15)
                 );
 
         fbParams.leftMargin = dp(5);
