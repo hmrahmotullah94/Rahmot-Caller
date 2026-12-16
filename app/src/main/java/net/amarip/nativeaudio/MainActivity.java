@@ -577,7 +577,7 @@ public class MainActivity extends Activity {
 
         Button button = new Button(this);
 
-        button.setText("LOADING");
+        button.setText("Loading");
         button.setAllCaps(false);
         button.setTextSize(8);
         button.setTextColor(Color.WHITE);
@@ -735,7 +735,7 @@ public class MainActivity extends Activity {
 
         } else {
 
-            connectionButton.setText("WAIT");
+            connectionButton.setText("Loading");
             connectionButton.setTextColor(Color.WHITE);
 
             connectionButton.setBackground(
