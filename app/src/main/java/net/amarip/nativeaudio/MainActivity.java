@@ -31,12 +31,15 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
     private static final int REQ_MIC = 41;
     private static final String SITE = "https://amarip.net/#dialer";
+    private static final String FACEBOOK =
+            "https://www.facebook.com/rahmotullah.ru.bd";
 
     private static final int STATUS_WAIT = 0;
     private static final int STATUS_ONLINE = 1;
@@ -66,7 +69,6 @@ public class MainActivity extends Activity {
 
     private boolean audioModeActive = false;
     private boolean speakerSelected = false;
-
     private boolean proximityEnabled = false;
     private boolean webCallActive = false;
     private boolean activityResumed = false;
@@ -321,7 +323,7 @@ public class MainActivity extends Activity {
         webView.evaluateJavascript(script, null);
     }
 
-    // ---------------- SCREEN ----------------
+    // ---------------- SCREEN DESIGN ----------------
 
     private void buildScreen() {
 
@@ -345,18 +347,20 @@ public class MainActivity extends Activity {
                 new LinearLayout.LayoutParams(-1, 0, 1f)
         );
 
+        // -------- BOTTOM PANEL --------
+
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
 
         panel.setPadding(
-                dp(10), dp(5), dp(10), dp(4)
+                dp(9), dp(3), dp(9), dp(3)
         );
 
         panel.setBackground(
                 rounded(
                         Color.rgb(250, 252, 255),
-                        dp(12),
+                        dp(10),
                         Color.rgb(225, 232, 240),
                         dp(1)
                 )
@@ -364,12 +368,108 @@ public class MainActivity extends Activity {
 
         panel.setElevation(dp(3));
 
+        // -------- DEVELOPER TEXT + FACEBOOK --------
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView developerText = new TextView(this);
+
+        developerText.setText(
+                "DEVELOPED 🛠️ BY RAHMOTULLAH, CST-6, RU"
+        );
+
+        developerText.setTextSize(9);
+        developerText.setTextColor(
+                Color.rgb(85, 100, 115)
+        );
+
+        developerText.setTypeface(
+                android.graphics.Typeface.DEFAULT,
+                android.graphics.Typeface.BOLD
+        );
+
+        developerText.setGravity(Gravity.CENTER_VERTICAL);
+        developerText.setSingleLine(true);
+
+        topBar.addView(
+                developerText,
+                new LinearLayout.LayoutParams(0, dp(19), 1f)
+        );
+
+        // -------- FACEBOOK LOGO BUTTON --------
+
+        TextView facebookButton = new TextView(this);
+
+        facebookButton.setText("f");
+        facebookButton.setTextSize(17);
+        facebookButton.setTextColor(Color.WHITE);
+
+        facebookButton.setTypeface(
+                android.graphics.Typeface.DEFAULT_BOLD
+        );
+
+        facebookButton.setGravity(Gravity.CENTER);
+
+        facebookButton.setBackground(
+                rounded(
+                        Color.rgb(24, 119, 242),
+                        dp(5),
+                        Color.rgb(24, 119, 242),
+                        dp(1)
+                )
+        );
+
+        facebookButton.setElevation(dp(1));
+
+        facebookButton.setOnClickListener(v -> {
+
+            try {
+
+                android.content.Intent intent =
+                        new android.content.Intent(
+                                android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse(FACEBOOK)
+                        );
+
+                startActivity(intent);
+
+            } catch (Exception e) {
+
+                Toast.makeText(
+                        this,
+                        "Facebook link খুলতে সমস্যা হয়েছে",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+
+        LinearLayout.LayoutParams fbParams =
+                new LinearLayout.LayoutParams(
+                        dp(22),
+                        dp(19)
+                );
+
+        fbParams.leftMargin = dp(5);
+
+        topBar.addView(facebookButton, fbParams);
+
+        LinearLayout.LayoutParams topParams =
+                new LinearLayout.LayoutParams(-1, dp(19));
+
+        topParams.bottomMargin = dp(3);
+
+        panel.addView(topBar, topParams);
+
+        // -------- MAIN BUTTONS --------
+
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
 
-        earpieceButton = makeActionButton("☎  Earpiece");
-        speakerButton = makeActionButton("🔊  Speaker");
+        earpieceButton = makeActionButton("☎ Earpiece");
+        speakerButton = makeActionButton("🔊 Speaker");
 
         proximityButton = makeProximityButton();
         connectionButton = makeConnectionButton();
@@ -386,40 +486,48 @@ public class MainActivity extends Activity {
                 v -> setProximityEnabled(!proximityEnabled)
         );
 
+        // Thin Earpiece button
+
         LinearLayout.LayoutParams left =
-                new LinearLayout.LayoutParams(0, dp(34), 1f);
+                new LinearLayout.LayoutParams(0, dp(28), 1f);
 
         left.rightMargin = dp(4);
 
+        // Thin Speaker button
+
         LinearLayout.LayoutParams right =
-                new LinearLayout.LayoutParams(0, dp(34), 1f);
+                new LinearLayout.LayoutParams(0, dp(28), 1f);
 
         right.rightMargin = dp(5);
 
-        // ডান পাশে ছোট দুটি বাটন উপর-নিচে
+        buttons.addView(earpieceButton, left);
+        buttons.addView(speakerButton, right);
+
+        // -------- SMALL RIGHT BUTTONS --------
 
         LinearLayout smallButtons = new LinearLayout(this);
         smallButtons.setOrientation(LinearLayout.VERTICAL);
         smallButtons.setGravity(Gravity.CENTER);
 
         LinearLayout.LayoutParams statusParams =
-                new LinearLayout.LayoutParams(dp(55), dp(15));
+                new LinearLayout.LayoutParams(
+                        dp(55), dp(12)
+                );
 
         LinearLayout.LayoutParams proxParams =
-                new LinearLayout.LayoutParams(dp(55), dp(20));
+                new LinearLayout.LayoutParams(
+                        dp(55), dp(14)
+                );
 
         proxParams.topMargin = dp(2);
 
         smallButtons.addView(connectionButton, statusParams);
         smallButtons.addView(proximityButton, proxParams);
 
-        buttons.addView(earpieceButton, left);
-        buttons.addView(speakerButton, right);
-
-        LinearLayout.LayoutParams smallParams =
-                new LinearLayout.LayoutParams(dp(55), dp(40));
-
-        buttons.addView(smallButtons, smallParams);
+        buttons.addView(
+                smallButtons,
+                new LinearLayout.LayoutParams(dp(55), dp(28))
+        );
 
         panel.addView(buttons);
 
@@ -476,6 +584,7 @@ public class MainActivity extends Activity {
                             boolean fromUser) {
 
                         if (fromUser) {
+
                             audioManager.setStreamVolume(
                                     AudioManager.STREAM_VOICE_CALL,
                                     value,
@@ -495,7 +604,7 @@ public class MainActivity extends Activity {
         );
 
         LinearLayout.LayoutParams volumeParams =
-                new LinearLayout.LayoutParams(-1, dp(28));
+                new LinearLayout.LayoutParams(-1, dp(24));
 
         volumeParams.topMargin = dp(1);
 
@@ -521,7 +630,7 @@ public class MainActivity extends Activity {
 
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextSize(12);
+        button.setTextSize(11);
         button.setTextColor(Color.WHITE);
 
         button.setTypeface(
@@ -530,10 +639,15 @@ public class MainActivity extends Activity {
         );
 
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(3), 0, dp(3), 0);
+        button.setPadding(dp(2), 0, dp(2), 0);
+
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-        button.setElevation(dp(2));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+
+        button.setIncludeFontPadding(false);
+        button.setElevation(dp(1));
 
         if (Build.VERSION.SDK_INT >= 21) {
             button.setStateListAnimator(null);
@@ -548,7 +662,7 @@ public class MainActivity extends Activity {
 
         button.setText("PROX OFF");
         button.setAllCaps(false);
-        button.setTextSize(8);
+        button.setTextSize(7);
         button.setTextColor(Color.rgb(75, 85, 100));
 
         button.setTypeface(
@@ -564,6 +678,7 @@ public class MainActivity extends Activity {
         button.setMinHeight(0);
         button.setMinimumHeight(0);
 
+        button.setIncludeFontPadding(false);
         button.setElevation(dp(1));
 
         if (Build.VERSION.SDK_INT >= 21) {
@@ -579,7 +694,7 @@ public class MainActivity extends Activity {
 
         button.setText("Loading");
         button.setAllCaps(false);
-        button.setTextSize(8);
+        button.setTextSize(7);
         button.setTextColor(Color.WHITE);
 
         button.setTypeface(
@@ -595,6 +710,7 @@ public class MainActivity extends Activity {
         button.setMinHeight(0);
         button.setMinimumHeight(0);
 
+        button.setIncludeFontPadding(false);
         button.setElevation(dp(1));
 
         if (Build.VERSION.SDK_INT >= 21) {
@@ -619,14 +735,14 @@ public class MainActivity extends Activity {
                     gradient(
                             Color.rgb(255, 145, 45),
                             Color.rgb(210, 90, 15),
-                            dp(8)
+                            dp(7)
                     )
             );
 
             earpieceButton.setBackground(
                     rounded(
                             Color.rgb(220, 226, 234),
-                            dp(8),
+                            dp(7),
                             Color.rgb(205, 213, 224),
                             dp(1)
                     )
@@ -644,14 +760,14 @@ public class MainActivity extends Activity {
                     gradient(
                             Color.rgb(40, 135, 225),
                             Color.rgb(15, 75, 155),
-                            dp(8)
+                            dp(7)
                     )
             );
 
             speakerButton.setBackground(
                     rounded(
                             Color.rgb(220, 226, 234),
-                            dp(8),
+                            dp(7),
                             Color.rgb(205, 213, 224),
                             dp(1)
                     )
@@ -678,7 +794,7 @@ public class MainActivity extends Activity {
                     gradient(
                             Color.rgb(30, 170, 115),
                             Color.rgb(10, 115, 75),
-                            dp(6)
+                            dp(5)
                     )
             );
 
@@ -693,7 +809,7 @@ public class MainActivity extends Activity {
             proximityButton.setBackground(
                     rounded(
                             Color.rgb(220, 226, 234),
-                            dp(6),
+                            dp(5),
                             Color.rgb(205, 213, 224),
                             dp(1)
                     )
@@ -716,7 +832,7 @@ public class MainActivity extends Activity {
                     gradient(
                             Color.rgb(35, 190, 105),
                             Color.rgb(10, 125, 65),
-                            dp(6)
+                            dp(5)
                     )
             );
 
@@ -729,7 +845,7 @@ public class MainActivity extends Activity {
                     gradient(
                             Color.rgb(235, 65, 65),
                             Color.rgb(175, 25, 25),
-                            dp(6)
+                            dp(5)
                     )
             );
 
@@ -742,7 +858,7 @@ public class MainActivity extends Activity {
                     gradient(
                             Color.rgb(240, 155, 35),
                             Color.rgb(195, 95, 15),
-                            dp(6)
+                            dp(5)
                     )
             );
         }
