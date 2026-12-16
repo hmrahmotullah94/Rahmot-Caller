@@ -377,7 +377,7 @@ public class MainActivity extends Activity {
         TextView developerText = new TextView(this);
 
         developerText.setText(
-                "DEVELOPED 🛠️ BY RAHMOTULLAH, CST-6, RU"
+                "Developed🛠️by HM Rahmotullah, CST-6,RU👉"
         );
 
         developerText.setTextSize(9);
