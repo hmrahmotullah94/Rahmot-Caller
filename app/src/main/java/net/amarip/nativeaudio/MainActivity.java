@@ -403,10 +403,10 @@ public class MainActivity extends Activity {
         smallButtons.setGravity(Gravity.CENTER);
 
         LinearLayout.LayoutParams statusParams =
-                new LinearLayout.LayoutParams(dp(55), dp(20));
+                new LinearLayout.LayoutParams(dp(55), dp(15));
 
         LinearLayout.LayoutParams proxParams =
-                new LinearLayout.LayoutParams(dp(55), dp(25));
+                new LinearLayout.LayoutParams(dp(55), dp(20));
 
         proxParams.topMargin = dp(2);
 
@@ -417,7 +417,7 @@ public class MainActivity extends Activity {
         buttons.addView(speakerButton, right);
 
         LinearLayout.LayoutParams smallParams =
-                new LinearLayout.LayoutParams(dp(55), dp(47));
+                new LinearLayout.LayoutParams(dp(55), dp(40));
 
         buttons.addView(smallButtons, smallParams);
 
