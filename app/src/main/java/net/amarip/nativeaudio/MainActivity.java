@@ -38,6 +38,10 @@ public class MainActivity extends Activity {
     private static final int REQ_MIC = 41;
     private static final String SITE = "https://amarip.net/#dialer";
 
+    private static final int STATUS_WAIT = 0;
+    private static final int STATUS_ONLINE = 1;
+    private static final int STATUS_OFFLINE = 2;
+
     private WebView webView;
     private AudioManager audioManager;
 
@@ -52,6 +56,7 @@ public class MainActivity extends Activity {
     private Button earpieceButton;
     private Button speakerButton;
     private Button proximityButton;
+    private Button connectionButton;
 
     private AudioFocusRequest focusRequest;
     private AudioDeviceCallback audioDeviceCallback;
@@ -68,6 +73,8 @@ public class MainActivity extends Activity {
 
     private PermissionRequest pendingMicRequest;
     private boolean micPermissionDialogOpen = false;
+
+    // ---------------- ACTIVITY CREATE ----------------
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -363,7 +370,9 @@ public class MainActivity extends Activity {
 
         earpieceButton = makeActionButton("☎  Earpiece");
         speakerButton = makeActionButton("🔊  Speaker");
+
         proximityButton = makeProximityButton();
+        connectionButton = makeConnectionButton();
 
         earpieceButton.setOnClickListener(
                 v -> routeAudio(false)
@@ -379,23 +388,46 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams left =
                 new LinearLayout.LayoutParams(0, dp(34), 1f);
+
         left.rightMargin = dp(4);
 
         LinearLayout.LayoutParams right =
                 new LinearLayout.LayoutParams(0, dp(34), 1f);
+
         right.rightMargin = dp(5);
 
+        // ডান পাশে ছোট দুটি বাটন উপর-নিচে
+
+        LinearLayout smallButtons = new LinearLayout(this);
+        smallButtons.setOrientation(LinearLayout.VERTICAL);
+        smallButtons.setGravity(Gravity.CENTER);
+
+        LinearLayout.LayoutParams statusParams =
+                new LinearLayout.LayoutParams(dp(55), dp(20));
+
         LinearLayout.LayoutParams proxParams =
-                new LinearLayout.LayoutParams(dp(58), dp(34));
+                new LinearLayout.LayoutParams(dp(55), dp(25));
+
+        proxParams.topMargin = dp(2);
+
+        smallButtons.addView(connectionButton, statusParams);
+        smallButtons.addView(proximityButton, proxParams);
 
         buttons.addView(earpieceButton, left);
         buttons.addView(speakerButton, right);
-        buttons.addView(proximityButton, proxParams);
+
+        LinearLayout.LayoutParams smallParams =
+                new LinearLayout.LayoutParams(dp(55), dp(47));
+
+        buttons.addView(smallButtons, smallParams);
 
         panel.addView(buttons);
 
         updateRouteButtonStyles();
         updateProximityButton();
+        updateConnectionStatus(STATUS_WAIT);
+
+        // ---------------- VOLUME ----------------
 
         volume = new SeekBar(this);
 
@@ -514,9 +546,9 @@ public class MainActivity extends Activity {
 
         Button button = new Button(this);
 
-        button.setText("PROX\nOFF");
+        button.setText("PROX OFF");
         button.setAllCaps(false);
-        button.setTextSize(9);
+        button.setTextSize(8);
         button.setTextColor(Color.rgb(75, 85, 100));
 
         button.setTypeface(
@@ -526,11 +558,43 @@ public class MainActivity extends Activity {
 
         button.setGravity(Gravity.CENTER);
         button.setPadding(0, 0, 0, 0);
+
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-        button.setLineSpacing(0, 0.9f);
+
+        button.setElevation(dp(1));
+
+        if (Build.VERSION.SDK_INT >= 21) {
+            button.setStateListAnimator(null);
+        }
+
+        return button;
+    }
+
+    private Button makeConnectionButton() {
+
+        Button button = new Button(this);
+
+        button.setText("WAIT");
+        button.setAllCaps(false);
+        button.setTextSize(8);
+        button.setTextColor(Color.WHITE);
+
+        button.setTypeface(
+                android.graphics.Typeface.DEFAULT,
+                android.graphics.Typeface.BOLD
+        );
+
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(0, 0, 0, 0);
+
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+
         button.setElevation(dp(1));
 
         if (Build.VERSION.SDK_INT >= 21) {
@@ -607,20 +671,20 @@ public class MainActivity extends Activity {
 
         if (proximityEnabled) {
 
-            proximityButton.setText("PROX\nON");
+            proximityButton.setText("PROX ON");
             proximityButton.setTextColor(Color.WHITE);
 
             proximityButton.setBackground(
                     gradient(
                             Color.rgb(30, 170, 115),
                             Color.rgb(10, 115, 75),
-                            dp(7)
+                            dp(6)
                     )
             );
 
         } else {
 
-            proximityButton.setText("PROX\nOFF");
+            proximityButton.setText("PROX OFF");
 
             proximityButton.setTextColor(
                     Color.rgb(75, 85, 100)
@@ -629,9 +693,56 @@ public class MainActivity extends Activity {
             proximityButton.setBackground(
                     rounded(
                             Color.rgb(220, 226, 234),
-                            dp(7),
+                            dp(6),
                             Color.rgb(205, 213, 224),
                             dp(1)
+                    )
+            );
+        }
+    }
+
+    // ---------------- CONNECTION STATUS ----------------
+
+    private void updateConnectionStatus(int status) {
+
+        if (connectionButton == null) return;
+
+        if (status == STATUS_ONLINE) {
+
+            connectionButton.setText("ONLINE");
+            connectionButton.setTextColor(Color.WHITE);
+
+            connectionButton.setBackground(
+                    gradient(
+                            Color.rgb(35, 190, 105),
+                            Color.rgb(10, 125, 65),
+                            dp(6)
+                    )
+            );
+
+        } else if (status == STATUS_OFFLINE) {
+
+            connectionButton.setText("OFFLINE");
+            connectionButton.setTextColor(Color.WHITE);
+
+            connectionButton.setBackground(
+                    gradient(
+                            Color.rgb(235, 65, 65),
+                            Color.rgb(175, 25, 25),
+                            dp(6)
+                    )
+            );
+
+        } else {
+
+            connectionButton.setText("WAIT");
+            connectionButton.setTextColor(Color.WHITE);
+
+            connectionButton.setBackground(
+                    gradient(
+                            Color.rgb(240, 155, 35),
+                            Color.rgb(195, 95, 15),
+                            dp(6)
                     )
             );
         }
@@ -671,6 +782,25 @@ public class MainActivity extends Activity {
 
     // ---------------- WEBVIEW ----------------
 
+    private boolean isTrustedSiteUrl(String url) {
+
+        if (url == null) return false;
+
+        try {
+
+            android.net.Uri uri =
+                    android.net.Uri.parse(url);
+
+            String host = uri.getHost();
+
+            return "amarip.net".equalsIgnoreCase(host) ||
+                    "www.amarip.net".equalsIgnoreCase(host);
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private void setupWebView() {
 
         WebSettings s = webView.getSettings();
@@ -691,20 +821,61 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
 
             @Override
+            public void onPageStarted(
+                    WebView view,
+                    String url,
+                    android.graphics.Bitmap favicon) {
+
+                super.onPageStarted(view, url, favicon);
+
+                if (isTrustedSiteUrl(url)) {
+                    updateConnectionStatus(STATUS_WAIT);
+                }
+            }
+
+            @Override
             public void onPageFinished(
                     WebView view,
                     String url) {
 
                 super.onPageFinished(view, url);
 
-                if (url != null &&
-                        (url.startsWith("https://amarip.net/") ||
-                         url.startsWith("https://www.amarip.net/"))) {
+                if (isTrustedSiteUrl(url)) {
+
+                    updateConnectionStatus(STATUS_ONLINE);
 
                     injectCallDetectionScript();
 
                     activateAudioMode();
                     scheduleRouteRetries();
+                }
+            }
+
+            @Override
+            public void onReceivedError(
+                    WebView view,
+                    android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceError error) {
+
+                super.onReceivedError(view, request, error);
+
+                if (request.isForMainFrame()) {
+                    updateConnectionStatus(STATUS_OFFLINE);
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(
+                    WebView view,
+                    android.webkit.WebResourceRequest request,
+                    android.webkit.WebResourceResponse response) {
+
+                super.onReceivedHttpError(view, request, response);
+
+                if (request.isForMainFrame() &&
+                        response.getStatusCode() >= 400) {
+
+                    updateConnectionStatus(STATUS_OFFLINE);
                 }
             }
         });
@@ -938,7 +1109,8 @@ public class MainActivity extends Activity {
 
             } else {
 
-                // 1. Prefer Bluetooth headset
+                // 1. Bluetooth headset
+
                 for (AudioDeviceInfo device : devices) {
 
                     int type = device.getType();
@@ -951,7 +1123,8 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // 2. Prefer wired or USB headset
+                // 2. Wired or USB headset
+
                 if (selectedDevice == null) {
 
                     for (AudioDeviceInfo device : devices) {
@@ -967,7 +1140,8 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // 3. Finally use phone earpiece
+                // 3. Phone earpiece
+
                 if (selectedDevice == null) {
 
                     for (AudioDeviceInfo device : devices) {
@@ -1127,6 +1301,8 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    // ---------------- DP ----------------
+
     private int dp(int value) {
 
         return (int) (
@@ -1134,6 +1310,8 @@ public class MainActivity extends Activity {
                         .getDisplayMetrics().density + 0.5f
         );
     }
+
+    // ---------------- BACK BUTTON ----------------
 
     @Override
     public void onBackPressed() {
@@ -1144,6 +1322,8 @@ public class MainActivity extends Activity {
             super.onBackPressed();
         }
     }
+
+    // ---------------- DESTROY ----------------
 
     @Override
     protected void onDestroy() {
@@ -1198,9 +1378,11 @@ public class MainActivity extends Activity {
 
             webView.stopLoading();
             webView.loadUrl("about:blank");
+
             webView.removeJavascriptInterface(
                     "AndroidCallBridge"
             );
+
             webView.destroy();
             webView = null;
         }
